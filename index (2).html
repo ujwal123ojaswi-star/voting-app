@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>DeciVote — Blockchain Voting</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.2/dist/ethers.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #080a0f;
+    --surface: #0f1218;
+    --surface2: #161b24;
+    --border: #ffffff12;
+    --border2: #ffffff20;
+    --green: #00e676;
+    --blue: #4fc3f7;
+    --orange: #ffb74d;
+    --red: #ef5350;
+    --text: #eceff1;
+    --muted: #78909c;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'Outfit', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 0 16px 80px;
+  }
+  body::after {
+    content: '';
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 20% 20%, #00e67608 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 80%, #4fc3f708 0%, transparent 60%);
+    z-index: 0;
+  }
+  .wrap { position: relative; z-index: 1; max-width: 640px; margin: 0 auto; }
+
+  /* Header */
+  header { padding: 32px 0 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .logo { font-size: 24px; font-weight: 800; letter-spacing: -1px; }
+  .logo em { color: var(--green); font-style: normal; }
+  .net-badge { font-family: var(--mono); font-size: 11px; padding: 4px 12px; border-radius: 99px; border: 1px solid var(--border2); color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+  /* Buttons */
+  button { font-family: var(--sans); font-weight: 600; font-size: 14px; cursor: pointer; border: none; border-radius: 10px; transition: all .15s; }
+  button:disabled { opacity: .35; cursor: not-allowed; }
+  button:active:not(:disabled) { transform: scale(.97); }
+  .btn-green { background: var(--green); color: #000; padding: 12px 24px; }
+  .btn-green:hover:not(:disabled) { background: #00ff84; }
+  .btn-blue { background: var(--blue); color: #000; padding: 10px 20px; }
+  .btn-blue:hover:not(:disabled) { opacity: .88; }
+  .btn-outline { background: transparent; color: var(--muted); padding: 9px 16px; border: 1px solid var(--border2); }
+  .btn-outline:hover:not(:disabled) { color: var(--text); border-color: #ffffff35; }
+  .btn-red { background: transparent; color: var(--red); padding: 9px 16px; border: 1px solid #ef535030; }
+  .btn-red:hover:not(:disabled) { background: #ef535015; }
+
+  /* Cards */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-top: 16px; }
+  .card-label { font-family: var(--mono); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 16px; }
+
+  /* Inputs */
+  input[type=text], input[type=password] {
+    background: var(--bg); border: 1px solid var(--border2);
+    color: var(--text); font-family: var(--mono); font-size: 13px;
+    padding: 11px 14px; border-radius: 8px; outline: none; width: 100%;
+    transition: border-color .15s;
+  }
+  input[type=text]:focus { border-color: var(--blue); }
+
+  /* Status */
+  #msg { margin-top: 12px; padding: 12px 16px; border-radius: 10px; font-family: var(--mono); font-size: 12px; display: none; line-height: 1.5; }
+  #msg.info  { background: #4fc3f715; border: 1px solid #4fc3f730; color: var(--blue); }
+  #msg.ok    { background: #00e67615; border: 1px solid #00e67630; color: var(--green); }
+  #msg.error { background: #ef535015; border: 1px solid #ef535030; color: var(--red); }
+
+  /* Connect screen */
+  #screen-connect { text-align: center; padding: 60px 0; }
+  #screen-connect h2 { font-size: 28px; font-weight: 800; margin-bottom: 10px; }
+  #screen-connect p { color: var(--muted); font-size: 15px; margin-bottom: 28px; line-height: 1.6; }
+  .meta-icon { font-size: 48px; margin-bottom: 16px; }
+
+  /* Wallet bar */
+  #wallet-bar { display: none; padding: 14px 0; border-bottom: 1px solid var(--border); display: none; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .addr-pill { font-family: var(--mono); font-size: 12px; padding: 6px 14px; border-radius: 99px; background: var(--surface2); border: 1px solid var(--border2); color: var(--green); display: flex; align-items: center; gap: 6px; }
+  .owner-tag { font-family: var(--mono); font-size: 11px; padding: 4px 10px; border-radius: 99px; background: #00e67615; border: 1px solid #00e67630; color: var(--green); }
+
+  /* Setup screen */
+  #screen-setup { display: none; }
+  .field { margin-bottom: 14px; }
+  .field label { font-family: var(--mono); font-size: 11px; color: var(--muted); display: block; margin-bottom: 6px; }
+  .opt-row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .opt-row input { flex: 1; }
+  .btn-add { background: transparent; border: 1px dashed var(--border2); color: var(--muted); padding: 10px; border-radius: 8px; font-size: 18px; transition: all .15s; width: 44px; flex-shrink: 0; }
+  .btn-add:hover { border-color: var(--green); color: var(--green); }
+
+  /* Vote screen */
+  #screen-vote { display: none; }
+  .ballot-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
+  .contract-addr { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .badge-open   { font-family: var(--mono); font-size: 11px; padding: 4px 12px; border-radius: 99px; background: #00e67615; border: 1px solid #00e67630; color: var(--green); }
+  .badge-closed { font-family: var(--mono); font-size: 11px; padding: 4px 12px; border-radius: 99px; background: #ef535015; border: 1px solid #ef535030; color: var(--red); }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 0; }
+  .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .stat-l { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .08em; }
+  .stat-v { font-size: 20px; font-weight: 800; }
+  .stat-v.g { color: var(--green); }
+  .stat-v.b { color: var(--blue); }
+
+  /* Proposals */
+  .proposal { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-bottom: 10px; display: flex; align-items: center; gap: 14px; transition: border-color .2s; }
+  .proposal.winner { border-color: var(--green); }
+  .proposal-info { flex: 1; min-width: 0; }
+  .proposal-name { font-size: 16px; font-weight: 600; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-track { height: 3px; background: #ffffff08; border-radius: 2px; }
+  .bar-fill { height: 100%; border-radius: 2px; background: var(--blue); transition: width .6s ease; }
+  .bar-fill.lead { background: var(--green); }
+  .proposal-count { font-family: var(--mono); font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .btn-vote { background: var(--blue); color: #000; padding: 8px 18px; font-size: 13px; border-radius: 8px; flex-shrink: 0; }
+  .btn-vote:hover:not(:disabled) { opacity: .85; }
+  .my-vote { font-family: var(--mono); font-size: 11px; color: var(--green); padding: 6px 12px; border: 1px solid #00e67630; border-radius: 99px; flex-shrink: 0; }
+
+  /* Owner panel */
+  #owner-panel { display: none; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row input { flex: 1; min-width: 180px; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spin { display: inline-block; animation: spin .8s linear infinite; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo">Deci<em>Vote</em></div>
+    <div class="net-badge"><span class="dot" id="net-dot"></span><span id="net-name">Not connected</span></div>
+  </header>
+
+  <div id="msg"></div>
+
+  <!-- SCREEN 1: Connect -->
+  <div id="screen-connect">
+    <div class="meta-icon">🦊</div>
+    <h2>Connect your wallet</h2>
+    <p>Connect MetaMask on <strong>Sepolia testnet</strong><br/>to deploy or interact with the voting contract.</p>
+    <button class="btn-green" onclick="connectWallet()">Connect MetaMask</button>
+    <div style="margin-top:16px; font-family:var(--mono); font-size:12px; color:var(--muted)">
+      Need Sepolia ETH? → <a href="https://cloud.google.com/application/web3/faucet/ethereum/sepolia" target="_blank" style="color:var(--blue)">Get free test ETH</a>
+    </div>
+  </div>
+
+  <!-- Wallet bar (shown after connect) -->
+  <div id="wallet-bar">
+    <div class="addr-pill"><span class="dot on"></span><span id="addr-text">—</span></div>
+    <span id="owner-tag" class="owner-tag" style="display:none">owner</span>
+    <button class="btn-outline" style="margin-left:auto; font-size:12px" onclick="disconnectWallet()">Disconnect</button>
+  </div>
+
+  <!-- SCREEN 2: Setup (deploy or load) -->
+  <div id="screen-setup">
+
+    <div class="card">
+      <div class="card-label">Load existing contract</div>
+      <div class="field">
+        <label>Contract address (0x...)</label>
+        <input type="text" id="load-addr" placeholder="0x..."/>
+      </div>
+      <button class="btn-green" onclick="loadContract()" style="width:100%; margin-top:4px">Load Contract</button>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Or deploy a new ballot</div>
+      <div id="opts-list"></div>
+      <div style="display:flex; gap:8px; margin-top:4px">
+        <button class="btn-add" onclick="addOpt()">+</button>
+        <span style="font-family:var(--mono); font-size:12px; color:var(--muted); align-self:center">Add option</span>
+      </div>
+      <button class="btn-blue" onclick="deployContract()" style="width:100%; margin-top:16px">Deploy to Sepolia</button>
+    </div>
+
+  </div>
+
+  <!-- SCREEN 3: Live ballot -->
+  <div id="screen-vote">
+
+    <div class="card">
+      <div class="ballot-header">
+        <div>
+          <div class="card-label" style="margin-bottom:4px">Live ballot</div>
+          <div class="contract-addr" id="caddr">—</div>
+        </div>
+        <div id="ballot-badge"></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="stat-l">total votes</div><div class="stat-v b" id="s-total">0</div></div>
+        <div class="stat"><div class="stat-l">proposals</div><div class="stat-v" id="s-count">0</div></div>
+        <div class="stat"><div class="stat-l">leading</div><div class="stat-v g" id="s-leader">—</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Proposals</div>
+      <div id="proposal-list"></div>
+    </div>
+
+    <div class="card" id="owner-panel">
+      <div class="card-label">Owner controls</div>
+      <div class="field">
+        <label>Grant voting right to address</label>
+        <div class="row">
+          <input type="text" id="grant-addr" placeholder="0x... wallet address"/>
+          <button class="btn-blue" onclick="grantRight()">Grant</button>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px">
+        <button class="btn-outline" onclick="setBallot(true)">Open ballot</button>
+        <button class="btn-red" onclick="setBallot(false)">Close ballot</button>
+        <button class="btn-outline" onclick="loadBallot()">Refresh</button>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap">
+      <button class="btn-outline" onclick="loadBallot()">Refresh results</button>
+      <button class="btn-outline" onclick="goBack()">← Load different contract</button>
+    </div>
+
+  </div>
+
+</div>
+<script>
+const ABI = [
+  "function owner() view returns (address)",
+  "function votingOpen() view returns (bool)",
+  "function voters(address) view returns (bool hasRight, bool voted, uint vote)",
+  "function vote(uint i)",
+  "function giveRightToVote(address v)",
+  "function setVotingOpen(bool b)",
+  "function getAllProposals() view returns (bytes32[] names, uint[] voteCounts)",
+  "function proposalCount() view returns (uint)",
+  "event VoteCast(address indexed voter, uint indexed proposalIndex)"
+];
+
+let provider, signer, userAddr, contract, contractAddr, isOwner = false;
+let optCount = 0;
+
+function show(id) {
+  ["screen-connect","screen-setup","screen-vote"].forEach(s => {
+    document.getElementById(s).style.display = s === id ? "" : "none";
+  });
+}
+
+function msg(text, type="info") {
+  const el = document.getElementById("msg");
+  el.textContent = text;
+  el.className = type;
+  el.style.display = "";
+  if (type === "ok") setTimeout(() => el.style.display = "none", 4000);
+}
+
+function addOpt() {
+  optCount++;
+  const d = document.createElement("div");
+  d.className = "opt-row";
+  d.innerHTML = `<input type="text" placeholder="Option ${optCount} name" maxlength="31" id="o${optCount}"/>
+    ${optCount > 2 ? `<button class="btn-add" style="font-size:16px" onclick="this.parentElement.remove()">×</button>` : ""}`;
+  document.getElementById("opts-list").appendChild(d);
+}
+
+async function connectWallet() {
+  if (!window.ethereum) {
+    msg("MetaMask not found! Install from metamask.io", "error"); return;
+  }
+  try {
+    msg("Connecting...", "info");
+    provider = new ethers.BrowserProvider(window.ethereum);
+    await provider.send("eth_requestAccounts", []);
+    signer = await provider.getSigner();
+    userAddr = await signer.getAddress();
+    const net = await provider.getNetwork();
+
+    document.getElementById("net-dot").className = "dot " + (net.chainId === 11155111n ? "on" : "");
+    document.getElementById("net-name").textContent = net.chainId === 11155111n ? "Sepolia" : "Wrong network!";
+
+    if (net.chainId !== 11155111n) {
+      msg("⚠️ Please switch MetaMask to Sepolia testnet then refresh the page.", "error");
+      return;
+    }
+
+    document.getElementById("addr-text").textContent = userAddr.slice(0,6)+"…"+userAddr.slice(-4);
+    document.getElementById("wallet-bar").style.display = "flex";
+    document.getElementById("screen-connect").style.display = "none";
+
+    show("screen-setup");
+    document.getElementById("opts-list").innerHTML = "";
+    optCount = 0;
+    addOpt(); addOpt(); addOpt();
+
+    msg("Wallet connected on Sepolia ✓", "ok");
+
+    window.ethereum.on("accountsChanged", () => location.reload());
+    window.ethereum.on("chainChanged", () => location.reload());
+  } catch(e) {
+    msg("Connection failed: " + (e.message || e), "error");
+  }
+}
+
+function disconnectWallet() { location.reload(); }
+
+async function loadContract() {
+  const addr = document.getElementById("load-addr").value.trim();
+  if (!ethers.isAddress(addr)) { msg("Invalid address. Make sure it starts with 0x", "error"); return; }
+  msg("Loading contract...", "info");
+  try {
+    contract = new ethers.Contract(addr, ABI, signer);
+    contractAddr = addr;
+    const ownerAddr = await contract.owner();
+    isOwner = ownerAddr.toLowerCase() === userAddr.toLowerCase();
+    document.getElementById("owner-tag").style.display = isOwner ? "" : "none";
+    document.getElementById("owner-panel").style.display = isOwner ? "" : "none";
+    document.getElementById("caddr").textContent = addr.slice(0,10)+"…"+addr.slice(-6);
+    show("screen-vote");
+    await loadBallot();
+  } catch(e) {
+    msg("Could not load contract: " + (e.reason || e.message), "error");
+  }
+}
+
+async function deployContract() {
+  msg("⚠️ To deploy, compile Voting.sol in Remix and paste the bytecode. Use 'Load Contract' after deploying.", "error");
+}
+
+async function loadBallot() {
+  if (!contract) return;
+  try {
+    msg("Loading ballot data...", "info");
+    const [names, counts] = await contract.getAllProposals();
+    const open = await contract.votingOpen();
+    const voterInfo = await contract.voters(userAddr);
+    const myVote = voterInfo.voted ? Number(voterInfo.vote) : null;
+
+    document.getElementById("ballot-badge").innerHTML = open
+      ? '<span class="badge-open">● open</span>'
+      : '<span class="badge-closed">● closed</span>';
+
+    let total = 0n;
+    counts.forEach(c => total += c);
+    const maxV = counts.reduce((a,b) => a>b?a:b, 0n);
+
+    document.getElementById("s-total").textContent = total.toString();
+    document.getElementById("s-count").textContent = names.length;
+
+    if (maxV > 0n) {
+      const wi = counts.findIndex(c => c === maxV);
+      document.getElementById("s-leader").textContent = ethers.decodeBytes32String(names[wi]);
+    } else {
+      document.getElementById("s-leader").textContent = "—";
+    }
+
+    const list = document.getElementById("proposal-list");
+    list.innerHTML = "";
+
+    names.forEach((n32, i) => {
+      const name = ethers.decodeBytes32String(n32);
+      const count = Number(counts[i]);
+      const pct = total > 0n ? Math.round(Number(counts[i] * 100n / total)) : 0;
+      const leading = counts[i] === maxV && maxV > 0n;
+      const isMyVote = myVote === i;
+
+      const d = document.createElement("div");
+      d.className = "proposal" + (leading ? " winner" : "");
+      d.innerHTML = `
+        <div class="proposal-info">
+          <div class="proposal-name">${name} ${leading ? "👑" : ""}</div>
+          <div class="bar-track"><div class="bar-fill ${leading?"lead":""}" style="width:${pct}%"></div></div>
+        </div>
+        <div class="proposal-count">${count} vote${count!==1?"s":""} · ${pct}%</div>
+        ${isMyVote
+          ? '<span class="my-vote">✓ your vote</span>'
+          : `<button class="btn-vote" onclick="castVote(${i})" ${(myVote!==null||!open)?"disabled":""}>Vote</button>`
+        }`;
+      list.appendChild(d);
+    });
+
+    msg("Ballot loaded ✓", "ok");
+  } catch(e) {
+    msg("Error: " + (e.reason || e.message), "error");
+  }
+}
+
+async function castVote(i) {
+  try {
+    msg("Sending vote... confirm in MetaMask", "info");
+    const tx = await contract.vote(i);
+    msg("Waiting for confirmation...", "info");
+    await tx.wait();
+    msg("Vote recorded on blockchain ✓", "ok");
+    await loadBallot();
+  } catch(e) {
+    msg("Vote failed: " + (e.reason || e.message), "error");
+  }
+}
+
+async function grantRight() {
+  const addr = document.getElementById("grant-addr").value.trim();
+  if (!ethers.isAddress(addr)) { msg("Invalid address", "error"); return; }
+  try {
+    msg("Granting right... confirm in MetaMask", "info");
+    const tx = await contract.giveRightToVote(addr);
+    await tx.wait();
+    msg("Voting right granted to " + addr.slice(0,10)+"… ✓", "ok");
+    document.getElementById("grant-addr").value = "";
+  } catch(e) {
+    msg("Failed: " + (e.reason || e.message), "error");
+  }
+}
+
+async function setBallot(open) {
+  try {
+    msg((open?"Opening":"Closing")+" ballot... confirm in MetaMask", "info");
+    const tx = await contract.setVotingOpen(open);
+    await tx.wait();
+    msg("Ballot is now " + (open ? "open ✓" : "closed ✓"), "ok");
+    await loadBallot();
+  } catch(e) {
+    msg("Failed: " + (e.reason || e.message), "error");
+  }
+}
+
+function goBack() {
+  contract = null; contractAddr = null;
+  show("screen-setup");
+}
+
+show("screen-connect");
+</script>
+</body>
+</html>
